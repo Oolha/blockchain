@@ -56,4 +56,12 @@ pub enum GamingStarsError {
     TreasuryVaultNotEmpty,
     #[msg("Vault does not belong to this instance")]
     InvalidTreasuryVault,
+    #[msg("Missing operator proof")]
+    MissingOperatorProof,
+    #[msg("Invalid operator proof")]
+    InvalidOperatorProof,
+    #[msg("Operator proof expired")]
+    OperatorProofExpired,
+    #[msg("Operator proof does not match transaction")]
+    OperatorProofMismatch,
 }
