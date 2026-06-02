@@ -67,7 +67,8 @@ pub struct BuyTicket<'info> {
 pub struct BuyTicketV2<'info> {
     #[account(mut)]
     pub user: Signer<'info>,
-    pub payer_authority: Signer<'info>,
+    // No separate `payer_authority`: v2 is paid-only, so the user is the payer.
+    // Keeping a single signer makes a 2-signer transaction unconstructible.
     #[account(seeds = [FACTORY_STATE_SEED], bump = factory_state.bump)]
     pub factory_state: Account<'info, FactoryState>,
     #[account(mut, seeds = [INSTANCE_SEED, &instance.instance_id.to_le_bytes()], bump = instance.bump)]
@@ -177,7 +178,8 @@ pub fn buy_ticket_v2_handler(mut ctx: Context<BuyTicketV2>, args: BuyTicketArgs)
     let active_entry_bump = ctx.bumps.active_entry;
     let accs = &mut ctx.accounts;
     let user_key = accs.user.key();
-    let payer_authority = accs.payer_authority.to_account_info();
+    // Paid v2: the user is the payer authority (single signer).
+    let payer_authority = accs.user.to_account_info();
 
     execute_buy_ticket(
         program_id,

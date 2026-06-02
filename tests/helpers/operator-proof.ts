@@ -122,7 +122,6 @@ export function splitEd25519IxData(data: Buffer): {
 export function v2Accounts(fx: BuyTicketFixture, mintIndex = 0) {
   return {
     user: fx.user.publicKey,
-    payerAuthority: fx.user.publicKey,
     factoryState: fx.factoryStatePda,
     instance: fx.instancePda,
     ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
