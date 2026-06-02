@@ -8,39 +8,13 @@ import {
   ticketPda,
   activeEntryPda,
 } from "../helpers/buy-ticket-fixture";
+import { buyTicketViaProof } from "../helpers/operator-proof";
 
 describe("replay and beneficiary guards", () => {
   it("rejects replayed settlement id", async () => {
     const fx = await setupBuyTicketFixture();
 
-    await fx.program.methods
-      .buyTicket({
-        entryMode: { paid: {} },
-        entryMint: fx.mints[0].publicKey,
-        insured: false,
-        entryTotalAmount: new BN(fx.ticketPrice + fx.entryFee),
-        insurancePremiumAmount: new BN(0),
-        externalRef: null,
-      } as any)
-      .accounts({
-        user: fx.user.publicKey,
-        operator: fx.operator.publicKey,
-        payerAuthority: fx.user.publicKey,
-        factoryState: fx.factoryStatePda,
-        instance: fx.instancePda,
-        ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        entryMint: fx.mints[0].publicKey,
-        payerEntryTokenAccount: fx.userTokenAccounts[0],
-        treasuryVault: fx.treasuryVaults[0],
-        globalLiquidityVault: fx.globalLiquidityVaults[0],
-        liquidityAuthority: fx.liquidityAuthorityPda,
-        devWalletTokenAccount: fx.devTokenAccounts[0],
-        tokenProgram: TOKEN_PROGRAM_ID,
-        systemProgram: SystemProgram.programId,
-      } as any)
-      .signers([fx.user, fx.operator])
-      .rpc();
+    await buyTicketViaProof(fx);
 
     const sid = settlementSeed(51);
     const payoutArgs = {
@@ -110,34 +84,7 @@ describe("replay and beneficiary guards", () => {
     const wrongUser = Keypair.generate();
     fx.client.airdrop(wrongUser.publicKey, BigInt(1_000_000_000));
 
-    await fx.program.methods
-      .buyTicket({
-        entryMode: { paid: {} },
-        entryMint: fx.mints[0].publicKey,
-        insured: false,
-        entryTotalAmount: new BN(fx.ticketPrice + fx.entryFee),
-        insurancePremiumAmount: new BN(0),
-        externalRef: null,
-      } as any)
-      .accounts({
-        user: fx.user.publicKey,
-        operator: fx.operator.publicKey,
-        payerAuthority: fx.user.publicKey,
-        factoryState: fx.factoryStatePda,
-        instance: fx.instancePda,
-        ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        entryMint: fx.mints[0].publicKey,
-        payerEntryTokenAccount: fx.userTokenAccounts[0],
-        treasuryVault: fx.treasuryVaults[0],
-        globalLiquidityVault: fx.globalLiquidityVaults[0],
-        liquidityAuthority: fx.liquidityAuthorityPda,
-        devWalletTokenAccount: fx.devTokenAccounts[0],
-        tokenProgram: TOKEN_PROGRAM_ID,
-        systemProgram: SystemProgram.programId,
-      } as any)
-      .signers([fx.user, fx.operator])
-      .rpc();
+    await buyTicketViaProof(fx);
 
     const sid = settlementSeed(52);
     await expect(

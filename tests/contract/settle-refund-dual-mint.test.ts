@@ -8,6 +8,7 @@ import {
   ticketPda,
   activeEntryPda,
 } from "../helpers/buy-ticket-fixture";
+import { buyTicketViaProof } from "../helpers/operator-proof";
 
 describe("settle_refund dual mint", () => {
   it("supports refunds from both configured insurance mints", async () => {
@@ -16,36 +17,7 @@ describe("settle_refund dual mint", () => {
     for (const mintIndex of [0, 1]) {
       const ticketId = mintIndex;
 
-      await fx.program.methods
-        .buyTicket({
-          entryMode: { paid: {} },
-          entryMint: fx.mints[mintIndex].publicKey,
-          insured: true,
-          entryTotalAmount: new BN(
-            fx.ticketPrice + fx.entryFee + fx.insurancePremium
-          ),
-          insurancePremiumAmount: new BN(fx.insurancePremium),
-          externalRef: null,
-        } as any)
-        .accounts({
-          user: fx.user.publicKey,
-          operator: fx.operator.publicKey,
-          payerAuthority: fx.user.publicKey,
-          factoryState: fx.factoryStatePda,
-          instance: fx.instancePda,
-          ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-          activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-          entryMint: fx.mints[mintIndex].publicKey,
-          payerEntryTokenAccount: fx.userTokenAccounts[mintIndex],
-          treasuryVault: fx.treasuryVaults[mintIndex],
-          globalLiquidityVault: fx.globalLiquidityVaults[mintIndex],
-          liquidityAuthority: fx.liquidityAuthorityPda,
-          devWalletTokenAccount: fx.devTokenAccounts[mintIndex],
-          tokenProgram: TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
-        } as any)
-        .signers([fx.user, fx.operator])
-        .rpc();
+      await buyTicketViaProof(fx, { mintIndex, insured: true });
 
       await fx.program.methods
         .topupGlobalLiquidity({
