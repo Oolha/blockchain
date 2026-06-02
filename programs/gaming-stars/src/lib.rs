@@ -63,6 +63,10 @@ pub mod gaming_stars {
         buy_ticket_handler(ctx, args)
     }
 
+    pub fn buy_ticket_v2(ctx: Context<BuyTicketV2>, args: BuyTicketArgs) -> Result<()> {
+        buy_ticket_v2_handler(ctx, args)
+    }
+
     pub fn topup_global_liquidity(
         ctx: Context<TopupGlobalLiquidity>,
         args: TopupGlobalLiquidityArgs,
