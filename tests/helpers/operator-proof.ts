@@ -1,5 +1,6 @@
 import {
   Ed25519Program,
+  Keypair,
   PublicKey,
   SystemProgram,
   SYSVAR_INSTRUCTIONS_PUBKEY,
@@ -119,7 +120,7 @@ export function splitEd25519IxData(data: Buffer): {
   };
 }
 
-export function v2Accounts(fx: BuyTicketFixture, mintIndex = 0) {
+export function buyTicketAccounts(fx: BuyTicketFixture, mintIndex = 0) {
   return {
     user: fx.user.publicKey,
     factoryState: fx.factoryStatePda,
@@ -138,7 +139,7 @@ export function v2Accounts(fx: BuyTicketFixture, mintIndex = 0) {
   } as any;
 }
 
-export type V2Args = {
+export type BuyArgs = {
   entryMint: PublicKey;
   insured: boolean;
   entryTotalAmount: BN | number;
@@ -146,14 +147,14 @@ export type V2Args = {
   externalRef?: number[] | null;
 };
 
-/** Build the buy_ticket_v2 program instruction (paid mode). */
-export async function buildV2Ix(
+/** Build the buy_ticket program instruction (paid; user is the only signer). */
+export async function buildBuyTicketIx(
   fx: BuyTicketFixture,
-  args: V2Args,
+  args: BuyArgs,
   mintIndex = 0
 ): Promise<TransactionInstruction> {
   return fx.program.methods
-    .buyTicketV2({
+    .buyTicket({
       entryMode: { paid: {} },
       entryMint: args.entryMint,
       insured: args.insured,
@@ -161,25 +162,91 @@ export async function buildV2Ix(
       insurancePremiumAmount: new BN(args.insurancePremiumAmount),
       externalRef: args.externalRef ?? null,
     } as any)
-    .accounts(v2Accounts(fx, mintIndex))
+    .accounts(buyTicketAccounts(fx, mintIndex))
     .instruction();
 }
 
 /**
- * Assemble `[edIx, v2Ix]` and submit signed only by the user (single program
- * signer). The litesvm provider sets the fee payer to its own wallet and
+ * Assemble `[edIx, buyTicketIx]` and submit signed only by the user (single
+ * program signer). The litesvm provider sets the fee payer to its own wallet and
  * co-signs it — the operator never signs the transaction.
  */
-export async function sendV2(
+export async function sendBuyTicket(
   fx: BuyTicketFixture,
   edIx: TransactionInstruction,
-  v2Ix: TransactionInstruction
+  buyTicketIx: TransactionInstruction
 ): Promise<string> {
-  const tx = new Transaction().add(edIx).add(v2Ix);
+  const tx = new Transaction().add(edIx).add(buyTicketIx);
   return (fx.program.provider as any).sendAndConfirm(tx, [fx.user]);
 }
 
 /** Current litesvm wall-clock seconds (starts at 0 on boot). */
 export function nowTs(fx: BuyTicketFixture): number {
   return Number(fx.client.getClock().unixTimestamp);
+}
+
+/**
+ * Buy a ticket through the single-signer `buy_ticket` (Ed25519 operator proof) —
+ * the standard setup primitive for tests that need an existing ticket. Defaults
+ * to `fx.user` / mint 0 / not insured; override `user`/`payerAta`/`mintIndex`/
+ * `insured` for multi-user or dual-mint scenarios. Amounts are derived from the
+ * fixture's ticket price / fee / insurance premium.
+ */
+export async function buyTicketViaProof(
+  fx: BuyTicketFixture,
+  opts: {
+    user?: Keypair;
+    payerAta?: PublicKey;
+    mintIndex?: number;
+    insured?: boolean;
+  } = {}
+): Promise<string> {
+  const user = opts.user ?? fx.user;
+  const mintIndex = opts.mintIndex ?? 0;
+  const insured = opts.insured ?? false;
+  const premium = insured ? fx.insurancePremium : 0;
+  const total = fx.ticketPrice + fx.entryFee + premium;
+  const mint = fx.mints[mintIndex].publicKey;
+  const payerAta = opts.payerAta ?? fx.userTokenAccounts[mintIndex];
+
+  const payload = encodeOperatorPayload({
+    user: user.publicKey,
+    instanceId: fx.instanceId,
+    entryMode: 0,
+    insured,
+    entryMint: mint,
+    entryTotalAmount: total,
+    insurancePremiumAmount: premium,
+    expiresAt: nowTs(fx) + 60,
+  });
+  const edIx = validEd25519Ix(fx.operator.secretKey, payload);
+  const buyIx = await fx.program.methods
+    .buyTicket({
+      entryMode: { paid: {} },
+      entryMint: mint,
+      insured,
+      entryTotalAmount: new BN(total),
+      insurancePremiumAmount: new BN(premium),
+      externalRef: null,
+    } as any)
+    .accounts({
+      user: user.publicKey,
+      factoryState: fx.factoryStatePda,
+      instance: fx.instancePda,
+      ticketRecord: ticketPda(fx.program.programId, fx.instancePda, user.publicKey),
+      activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, user.publicKey),
+      entryMint: mint,
+      payerEntryTokenAccount: payerAta,
+      treasuryVault: fx.treasuryVaults[mintIndex],
+      globalLiquidityVault: fx.globalLiquidityVaults[mintIndex],
+      liquidityAuthority: fx.liquidityAuthorityPda,
+      devWalletTokenAccount: fx.devTokenAccounts[mintIndex],
+      tokenProgram: TOKEN_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
+      instructionSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+    } as any)
+    .instruction();
+
+  const tx = new Transaction().add(edIx).add(buyIx);
+  return (fx.program.provider as any).sendAndConfirm(tx, [user]);
 }

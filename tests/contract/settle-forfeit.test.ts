@@ -9,6 +9,7 @@ import {
   activeEntryPda,
   tokenAmount,
 } from "../helpers/buy-ticket-fixture";
+import { buyTicketViaProof } from "../helpers/operator-proof";
 
 describe("settle_forfeit", () => {
   it("moves treasury funds across multiple legs and marks forfeited", async () => {
@@ -19,34 +20,11 @@ describe("settle_forfeit", () => {
       { user: fx.operator, payerAta: fx.operatorTokenAccounts[1] },
     ];
     for (const [mintIndex, buyer] of buyers.entries()) {
-      await fx.program.methods
-        .buyTicket({
-          entryMode: { paid: {} },
-          entryMint: fx.mints[mintIndex].publicKey,
-          insured: false,
-          entryTotalAmount: new BN(fx.ticketPrice + fx.entryFee),
-          insurancePremiumAmount: new BN(0),
-          externalRef: null,
-        } as any)
-        .accounts({
-          user: buyer.user.publicKey,
-          operator: fx.operator.publicKey,
-          payerAuthority: buyer.user.publicKey,
-          factoryState: fx.factoryStatePda,
-          instance: fx.instancePda,
-          ticketRecord: ticketPda(fx.program.programId, fx.instancePda, buyer.user.publicKey),
-          activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, buyer.user.publicKey),
-          entryMint: fx.mints[mintIndex].publicKey,
-          payerEntryTokenAccount: buyer.payerAta,
-          treasuryVault: fx.treasuryVaults[mintIndex],
-          globalLiquidityVault: fx.globalLiquidityVaults[mintIndex],
-          liquidityAuthority: fx.liquidityAuthorityPda,
-          devWalletTokenAccount: fx.devTokenAccounts[mintIndex],
-          tokenProgram: TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
-        } as any)
-        .signers(buyer.user.publicKey.equals(fx.operator.publicKey) ? [fx.operator] : [fx.user, fx.operator])
-        .rpc();
+      await buyTicketViaProof(fx, {
+        user: buyer.user,
+        payerAta: buyer.payerAta,
+        mintIndex,
+      });
     }
 
     const dev0Before = await tokenAmount(fx.client, fx.devTokenAccounts[0]);
@@ -109,34 +87,7 @@ describe("settle_forfeit", () => {
   it("succeeds with empty legs and closes ticket without transfer", async () => {
     const fx = await setupBuyTicketFixture();
 
-    await fx.program.methods
-      .buyTicket({
-        entryMode: { paid: {} },
-        entryMint: fx.mints[0].publicKey,
-        insured: false,
-        entryTotalAmount: new BN(fx.ticketPrice + fx.entryFee),
-        insurancePremiumAmount: new BN(0),
-        externalRef: null,
-      } as any)
-      .accounts({
-        user: fx.user.publicKey,
-        operator: fx.operator.publicKey,
-        payerAuthority: fx.user.publicKey,
-        factoryState: fx.factoryStatePda,
-        instance: fx.instancePda,
-        ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        entryMint: fx.mints[0].publicKey,
-        payerEntryTokenAccount: fx.userTokenAccounts[0],
-        treasuryVault: fx.treasuryVaults[0],
-        globalLiquidityVault: fx.globalLiquidityVaults[0],
-        liquidityAuthority: fx.liquidityAuthorityPda,
-        devWalletTokenAccount: fx.devTokenAccounts[0],
-        tokenProgram: TOKEN_PROGRAM_ID,
-        systemProgram: SystemProgram.programId,
-      } as any)
-      .signers([fx.user, fx.operator])
-      .rpc();
+    await buyTicketViaProof(fx);
 
     const devBefore = await tokenAmount(fx.client, fx.devTokenAccounts[0]);
     const vaultBefore = await tokenAmount(fx.client, fx.treasuryVaults[0]);

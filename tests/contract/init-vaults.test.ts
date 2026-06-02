@@ -3,10 +3,9 @@ import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import {
   setupBuyTicketFixture,
-  ticketPda,
-  activeEntryPda,
   tokenAmount,
 } from "../helpers/buy-ticket-fixture";
+import { buyTicketViaProof } from "../helpers/operator-proof";
 
 describe("vault initialization", () => {
   it("deploy auto-initializes global liquidity vault PDA and allows topup", async () => {
@@ -40,34 +39,7 @@ describe("vault initialization", () => {
 
     const treasuryBefore = await tokenAmount(fx.client, fx.treasuryVaults[0]);
 
-    await fx.program.methods
-      .buyTicket({
-        entryMode: { paid: {} },
-        entryMint: fx.mints[0].publicKey,
-        insured: false,
-        entryTotalAmount: new BN(fx.ticketPrice + fx.entryFee),
-        insurancePremiumAmount: new BN(0),
-        externalRef: null,
-      } as any)
-      .accounts({
-        user: fx.user.publicKey,
-        operator: fx.operator.publicKey,
-        payerAuthority: fx.user.publicKey,
-        factoryState: fx.factoryStatePda,
-        instance: fx.instancePda,
-        ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
-        entryMint: fx.mints[0].publicKey,
-        payerEntryTokenAccount: fx.userTokenAccounts[0],
-        treasuryVault: fx.treasuryVaults[0],
-        globalLiquidityVault: fx.globalLiquidityVaults[0],
-        liquidityAuthority: fx.liquidityAuthorityPda,
-        devWalletTokenAccount: fx.devTokenAccounts[0],
-        tokenProgram: TOKEN_PROGRAM_ID,
-        systemProgram: SystemProgram.programId,
-      } as any)
-      .signers([fx.user, fx.operator])
-      .rpc();
+    await buyTicketViaProof(fx);
 
     const treasuryAfter = await tokenAmount(fx.client, fx.treasuryVaults[0]);
     expect(treasuryAfter - treasuryBefore).toBe(BigInt(fx.ticketPrice));
