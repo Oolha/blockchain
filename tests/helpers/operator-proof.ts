@@ -9,7 +9,13 @@ import {
 } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { BN } from "@coral-xyz/anchor";
-import { activeEntryPda, ticketPda, type BuyTicketFixture } from "./buy-ticket-fixture";
+import { randomBytes } from "crypto";
+import {
+  activeEntryPda,
+  operatorNoncePda,
+  ticketPda,
+  type BuyTicketFixture,
+} from "./buy-ticket-fixture";
 
 export const ED25519_PROGRAM_ID = new PublicKey(
   "Ed25519SigVerify111111111111111111111111111"
@@ -120,13 +126,18 @@ export function splitEd25519IxData(data: Buffer): {
   };
 }
 
-export function buyTicketAccounts(fx: BuyTicketFixture, mintIndex = 0) {
+export function buyTicketAccounts(
+  fx: BuyTicketFixture,
+  mintIndex = 0,
+  nonce: Buffer = Buffer.alloc(16)
+) {
   return {
     user: fx.user.publicKey,
     factoryState: fx.factoryStatePda,
     instance: fx.instancePda,
     ticketRecord: ticketPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
     activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, fx.user.publicKey),
+    operatorNonce: operatorNoncePda(fx.program.programId, fx.user.publicKey, nonce),
     entryMint: fx.mints[mintIndex].publicKey,
     payerEntryTokenAccount: fx.userTokenAccounts[mintIndex],
     treasuryVault: fx.treasuryVaults[mintIndex],
@@ -145,6 +156,7 @@ export type BuyArgs = {
   entryTotalAmount: BN | number;
   insurancePremiumAmount: BN | number;
   externalRef?: number[] | null;
+  nonce?: Buffer;
 };
 
 /** Build the buy_ticket program instruction (paid; user is the only signer). */
@@ -153,6 +165,7 @@ export async function buildBuyTicketIx(
   args: BuyArgs,
   mintIndex = 0
 ): Promise<TransactionInstruction> {
+  const nonce = args.nonce ?? Buffer.alloc(16);
   return fx.program.methods
     .buyTicket({
       entryMode: { paid: {} },
@@ -161,8 +174,9 @@ export async function buildBuyTicketIx(
       entryTotalAmount: new BN(args.entryTotalAmount),
       insurancePremiumAmount: new BN(args.insurancePremiumAmount),
       externalRef: args.externalRef ?? null,
+      nonce: Array.from(nonce),
     } as any)
-    .accounts(buyTicketAccounts(fx, mintIndex))
+    .accounts(buyTicketAccounts(fx, mintIndex, nonce))
     .instruction();
 }
 
@@ -199,6 +213,7 @@ export async function buyTicketViaProof(
     payerAta?: PublicKey;
     mintIndex?: number;
     insured?: boolean;
+    nonce?: Buffer;
   } = {}
 ): Promise<string> {
   const user = opts.user ?? fx.user;
@@ -208,6 +223,7 @@ export async function buyTicketViaProof(
   const total = fx.ticketPrice + fx.entryFee + premium;
   const mint = fx.mints[mintIndex].publicKey;
   const payerAta = opts.payerAta ?? fx.userTokenAccounts[mintIndex];
+  const nonce = opts.nonce ?? randomBytes(16);
 
   const payload = encodeOperatorPayload({
     user: user.publicKey,
@@ -218,6 +234,7 @@ export async function buyTicketViaProof(
     entryTotalAmount: total,
     insurancePremiumAmount: premium,
     expiresAt: nowTs(fx) + 60,
+    nonce,
   });
   const edIx = validEd25519Ix(fx.operator.secretKey, payload);
   const buyIx = await fx.program.methods
@@ -228,6 +245,7 @@ export async function buyTicketViaProof(
       entryTotalAmount: new BN(total),
       insurancePremiumAmount: new BN(premium),
       externalRef: null,
+      nonce: Array.from(nonce),
     } as any)
     .accounts({
       user: user.publicKey,
@@ -235,6 +253,7 @@ export async function buyTicketViaProof(
       instance: fx.instancePda,
       ticketRecord: ticketPda(fx.program.programId, fx.instancePda, user.publicKey),
       activeEntry: activeEntryPda(fx.program.programId, fx.instancePda, user.publicKey),
+      operatorNonce: operatorNoncePda(fx.program.programId, user.publicKey, nonce),
       entryMint: mint,
       payerEntryTokenAccount: payerAta,
       treasuryVault: fx.treasuryVaults[mintIndex],

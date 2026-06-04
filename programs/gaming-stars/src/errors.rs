@@ -64,4 +64,6 @@ pub enum GamingStarsError {
     OperatorProofExpired,
     #[msg("Operator proof does not match transaction")]
     OperatorProofMismatch,
+    #[msg("Operator nonce not yet expired")]
+    OperatorNonceNotExpired,
 }

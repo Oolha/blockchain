@@ -1,5 +1,6 @@
 pub mod admins;
 pub mod buy_ticket;
+pub mod close_operator_nonce;
 pub mod guards;
 pub mod initialize_factory;
 pub mod instances;
@@ -12,6 +13,7 @@ pub mod wallets;
 
 pub use admins::*;
 pub use buy_ticket::*;
+pub use close_operator_nonce::*;
 pub use guards::*;
 pub use initialize_factory::*;
 pub use instances::*;

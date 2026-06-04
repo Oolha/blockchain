@@ -63,6 +63,10 @@ pub mod gaming_stars {
         buy_ticket_handler(ctx, args)
     }
 
+    pub fn close_operator_nonce(ctx: Context<CloseOperatorNonce>, nonce: [u8; 16]) -> Result<()> {
+        close_operator_nonce_handler(ctx, nonce)
+    }
+
     pub fn topup_global_liquidity(
         ctx: Context<TopupGlobalLiquidity>,
         args: TopupGlobalLiquidityArgs,
