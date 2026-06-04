@@ -254,6 +254,13 @@ export function activeEntryPda(programId: PublicKey, instance: PublicKey, owner:
   )[0];
 }
 
+export function operatorNoncePda(programId: PublicKey, owner: PublicKey, nonce: Buffer): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("op-nonce"), owner.toBuffer(), nonce],
+    programId
+  )[0];
+}
+
 export function settlementReceiptPda(programId: PublicKey, settlementId: number): PublicKey {
   const settlementSeed = Buffer.alloc(32);
   settlementSeed[0] = settlementId;

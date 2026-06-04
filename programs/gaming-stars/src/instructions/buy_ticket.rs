@@ -4,10 +4,16 @@ use anchor_spl::token_interface::{
 };
 
 use crate::{
-    constants::{ACTIVE_ENTRY_SEED, FACTORY_STATE_SEED, INSTANCE_SEED, TICKET_RECORD_SEED},
+    constants::{
+        ACTIVE_ENTRY_SEED, FACTORY_STATE_SEED, INSTANCE_SEED, OPERATOR_NONCE_SEED,
+        TICKET_RECORD_SEED,
+    },
     errors::GamingStarsError,
     instructions::{guards, operator_proof, vaults},
-    state::{ActiveEntry, EntryMode, FactoryState, GameInstance, TicketRecord, TicketStatus},
+    state::{
+        ActiveEntry, EntryMode, FactoryState, GameInstance, OperatorNonce, TicketRecord,
+        TicketStatus,
+    },
 };
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
@@ -18,12 +24,14 @@ pub struct BuyTicketArgs {
     pub entry_total_amount: u64,
     pub insurance_premium_amount: u64,
     pub external_ref: Option<[u8; 32]>,
+    pub nonce: [u8; 16],
 }
 
 /// Single-signer entry: the operator is authorized via a sibling Ed25519 proof
 /// (not a cosigner), so the user is the only signer and Phantom can simulate it.
 /// Sponsored entries reuse it with a gas-station fee payer + operator prelude.
 #[derive(Accounts)]
+#[instruction(args: BuyTicketArgs)]
 pub struct BuyTicket<'info> {
     #[account(mut)]
     pub user: Signer<'info>,
@@ -47,6 +55,14 @@ pub struct BuyTicket<'info> {
         bump
     )]
     pub active_entry: Account<'info, ActiveEntry>,
+    #[account(
+        init,
+        payer = user,
+        space = OperatorNonce::SPACE,
+        seeds = [OPERATOR_NONCE_SEED, user.key().as_ref(), args.nonce.as_ref()],
+        bump
+    )]
+    pub operator_nonce: Account<'info, OperatorNonce>,
     pub entry_mint: InterfaceAccount<'info, Mint>,
     #[account(mut)]
     pub payer_entry_token_account: InterfaceAccount<'info, TokenAccount>,
@@ -92,6 +108,14 @@ pub fn buy_ticket_handler(ctx: Context<BuyTicket>, args: BuyTicketArgs) -> Resul
             now_ts,
         },
     )?;
+
+    require!(
+        args.nonce == payload.nonce,
+        GamingStarsError::OperatorProofMismatch
+    );
+    let operator_nonce = &mut ctx.accounts.operator_nonce;
+    operator_nonce.expires_at = payload.expires_at;
+    operator_nonce.bump = ctx.bumps.operator_nonce;
 
     let user_key = ctx.accounts.user.key();
 

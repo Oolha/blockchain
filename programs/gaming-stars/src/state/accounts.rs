@@ -159,6 +159,16 @@ impl ActiveEntry {
 }
 
 #[account]
+pub struct OperatorNonce {
+    pub expires_at: i64,
+    pub bump: u8,
+}
+
+impl OperatorNonce {
+    pub const SPACE: usize = 8 + 8 + 1;
+}
+
+#[account]
 pub struct SettlementReceipt {
     pub settlement_id: [u8; 32],
     pub instance_id: u64,
